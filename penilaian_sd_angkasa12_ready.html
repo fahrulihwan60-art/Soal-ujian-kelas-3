@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aplikasi Penilaian - SD Angkasa 12 (Siap Pakai)</title>
+  <!-- React + ReactDOM + Babel for in-browser JSX transpile (no build step). -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+  <!-- Sheet export -->
+  <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{--bg:#f7fbff;--card:#fff;--muted:#6b7280;--accent:#2563eb}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial; margin:0; background:linear-gradient(180deg,#eef2ff,#f8fafc); color:#0f172a}
+    .container{max-width:980px;margin:24px auto;padding:16px;}
+    .header{display:flex;align-items:center;gap:12px;background:var(--card);padding:12px;border-radius:12px;box-shadow:0 4px 14px rgba(2,6,23,0.06)}
+    .logo{height:56px;width:56px;border-radius:10px;background:#eef2ff;display:grid;place-items:center;font-weight:700;color:var(--accent)}
+    .title{font-size:18px;font-weight:700}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(2,6,23,0.04);margin-bottom:12px}
+    .grid{display:grid;gap:10px}
+    .row{display:flex;gap:10px;align-items:center}
+    input[type="text"],input[type="number"],textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid #e6edf3}
+    button{background:var(--accent);color:white;padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+    button.ghost{background:#fff;color:var(--accent);border:1px solid #dfe8ff}
+    .muted{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #f1f5f9;text-align:left;font-size:13px}
+    .small{font-size:13px}
+    label.kv{font-size:13px;color:var(--muted)}
+    .flex{display:flex;gap:8px;align-items:center}
+    .chip{background:#eef2ff;color:var(--accent);padding:6px 8px;border-radius:8px;font-size:13px}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+  const { useState, useEffect, useMemo, useRef } = React;
+
+  // Storage keys
+  const LS = {
+    SCHOOL: 'penilaian_sda12_school',
+    LOGO: 'penilaian_sda12_logo',
+    ADMIN: 'penilaian_sda12_admin',
+    MCQ: 'penilaian_sda12_mcq',
+    ESSAY: 'penilaian_sda12_essay',
+    RESULTS: 'penilaian_sda12_results'
+  };
+
+  const defaultSchool = { name: 'SD Angkasa 12', tagline: 'Aplikasi Penilaian', year: new Date().getFullYear() };
+  const defaultAdmin = { password: 'admin12', autoScoreEssay: true };
+
+  const defaultMCQ = [
+    { id: 'pg1', text: 'Nilai tempat ratusan pada bilangan 345 adalah…', options: ['3','4','5','300'], answerIndex:0, points:5 },
+    { id: 'pg2', text: 'Hasil 125 + 275 adalah…', options: ['300','350','400','425'], answerIndex:2, points:5 },
+    { id: 'pg3', text: 'Lambang negara Indonesia adalah…', options: ['Bendera Merah Putih','Garuda Pancasila','Indonesia Raya','Bhinneka'], answerIndex:1, points:5 },
+    { id: 'pg4', text: 'Hasil 48 : 6 adalah…', options: ['6','7','8','9'], answerIndex:2, points:5 },
+    { id: 'pg5', text: 'Contoh sikap menghargai teman adalah…', options: ['Mengejek','Berbagi','Membentak','Mengabaikan'], answerIndex:1, points:5 },
+    { id: 'pg6', text: 'Urutan bilangan 120, 110, 100, … melanjutkan pola turun 10. Angka berikutnya adalah…', options: ['90','80','70','60'], answerIndex:0, points:5 },
+    { id: 'pg7', text: 'Sila ke-2 Pancasila berbunyi…', options: ['Ketuhanan Yang Maha Esa','Kemanusiaan yang adil dan beradab','Persatuan Indonesia','Kerakyatan yang dipimpin oleh hikmat kebijaksanaan'], answerIndex:1, points:5 },
+    { id: 'pg8', text: 'Hasil 9 × 7 adalah…', options: ['56','61','63','72'], answerIndex:2, points:5 },
+    { id: 'pg9', text: 'Satuan uang di Indonesia adalah…', options: ['Dollar','Euro','Rupiah','Yen'], answerIndex:2, points:5 },
+    { id: 'pg10', text: 'Bentuk pecahan dari 1/2 disebut…', options: ['Setengah','Seperempat','Sepertiga','Satu per lima'], answerIndex:0, points:5 }
+  ];
+
+  const defaultEssay = [
+    { id:'es1', prompt:'Jelaskan makna semboyan Bhinneka Tunggal Ika dalam kehidupan sekolah.', keywords:['berbeda','tetap satu','toleransi','kerja sama'], points:5 },
+    { id:'es2', prompt:'Sebutkan contoh sikap mematuhi tata tertib di sekolah.', keywords:['datang tepat waktu','seragam rapi','antri','buang sampah'], points:5 },
+    { id:'es3', prompt:'Mengapa kita harus hemat energi di rumah?', keywords:['hemat','tagihan','lingkungan','listrik'], points:5 },
+    { id:'es4', prompt:'Ceritakan pengalaman kerja sama kelompok di kelasmu.', keywords:['kerja sama','tanggung jawab','komunikasi','hasil'], points:5 },
+    { id:'es5', prompt:'Apa manfaat olahraga bagi kesehatan?', keywords:['sehat','bugar','kebal','konsentrasi'], points:5 },
+    { id:'es6', prompt:'Bagaimana cara menjaga kebersihan lingkungan sekolah?', keywords:['sampah','gotong royong','kebersihan','piket'], points:5 },
+    { id:'es7', prompt:'Apa arti tanggung jawab terhadap tugas rumah?', keywords:['disiplin','tugas','tepat waktu','mandiri'], points:5 },
+    { id:'es8', prompt:'Jelaskan pentingnya sarapan sebelum ke sekolah.', keywords:['energi','konsentrasi','sehat','semangat'], points:5 },
+    { id:'es9', prompt:'Sebutkan cara menghargai perbedaan pendapat.', keywords:['mendengar','santun','toleransi','musyawarah'], points:5 },
+    { id:'es10', prompt:'Mengapa kita harus menjaga fasilitas umum?', keywords:['tanggung jawab','bersama','dirawat','bermanfaat'], points:5 }
+  ];
+
+  function load(key, fallback){
+    try{ const d = localStorage.getItem(key); return d ? JSON.parse(d) : fallback; } catch(e){ return fallback; }
+  }
+  function save(key,val){ localStorage.setItem(key, JSON.stringify(val)); }
+
+  function dataURLFromFile(file){
+    return new Promise((res,rej)=>{
+      const reader = new FileReader();
+      reader.onload = ()=>res(reader.result);
+      reader.onerror = rej;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function Header({school, logo, onLogoClick}){
+    return (
+      <div className="header">
+        <div className="logo" onClick={onLogoClick} title="Klik (Admin) untuk ganti logo">{logo ? <img src={logo} style={{width:'56px',height:'56px',borderRadius:10}}/> : 'LOGO'}</div>
+        <div>
+          <div className="title">{school?.name}</div>
+          <div className="muted">{school?.tagline} • Tahun {school?.year}</div>
+        </div>
+      </div>
+    );
+  }
+
+  function App(){
+    const [school, setSchool] = useState(load(LS.SCHOOL, defaultSchool));
+    const [logo, setLogo] = useState(load(LS.LOGO, null));
+    const [admin, setAdmin] = useState(load(LS.ADMIN, defaultAdmin));
+    const [mcq, setMcq] = useState(load(LS.MCQ, defaultMCQ));
+    const [essay, setEssay] = useState(load(LS.ESSAY, defaultEssay));
+    const [results, setResults] = useState(load(LS.RESULTS, []));
+    const [mode, setMode] = useState('home'); // home | admin | siswa
+    const [pw, setPw] = useState('');
+    const [showPw, setShowPw] = useState(false);
+
+    useEffect(()=> save(LS.SCHOOL, school), [school]);
+    useEffect(()=> save(LS.ADMIN, admin), [admin]);
+    useEffect(()=> save(LS.MCQ, mcq), [mcq]);
+    useEffect(()=> save(LS.ESSAY, essay), [essay]);
+    useEffect(()=> save(LS.RESULTS, results), [results]);
+    useEffect(()=> save(LS.LOGO, logo), [logo]);
+
+    const handleLogoClick = () => {
+      if (mode !== 'admin') return;
+      const input = document.createElement('input'); input.type='file'; input.accept='image/*';
+      input.onchange = async (e) => {
+        const f = e.target.files?.[0]; if(!f) return;
+        const d = await dataURLFromFile(f); setLogo(d); save(LS.LOGO, d);
+      }
+      input.click();
+    }
+
+    const enterAdmin = () => {
+      if (pw === admin.password) setMode('admin'); else alert('Password salah');
+    }
+
+    const submitStudent = (payload) => {
+      const next = [...results, payload]; setResults(next); save(LS.RESULTS, next);
+    }
+
+    return (
+      <div className="container">
+        <Header school={school} logo={logo} onLogoClick={handleLogoClick} />
+        {mode === 'home' && (
+          <div>
+            <div className="card grid" style={{gridTemplateColumns:'1fr 1fr',gap:12}}>
+              <div>
+                <div style={{fontWeight:700}}>Masuk sebagai Siswa</div>
+                <div className="muted">Kerjakan 10 PG + 10 Uraian. Skor PG otomatis; uraian otomatis pakai keyword (opsional).</div>
+                <div style={{marginTop:10}}>
+                  <button onClick={()=>setMode('siswa')}>Mulai sebagai Siswa</button>
+                </div>
+              </div>
+              <div>
+                <div style={{fontWeight:700}}>Masuk Admin</div>
+                <div className="muted">Kelola soal, bobot, logo, dan unduh rekap Excel.</div>
+                <div className="row" style={{marginTop:10}}>
+                  <input type={showPw?'text':'password'} placeholder="Password admin" value={pw} onChange={e=>setPw(e.target.value)} />
+                  <button className="ghost" onClick={()=>setShowPw(s=>!s)}>{showPw? 'Sembunyikan' : 'Tampilkan'}</button>
+                  <button onClick={enterAdmin}>Masuk</button>
+                </div>
+                <div className="muted small" style={{marginTop:8}}>Password default: <code>admin12</code> (ubah di Profil).</div>
+              </div>
+            </div>
+
+            <div className="card" style={{marginTop:12}}>
+              <div style={{fontWeight:700}}>Preview Soal singkat</div>
+              <div className="small muted" style={{marginTop:8}}>Contoh beberapa soal PG:</div>
+              <ol>
+                {mcq.slice(0,4).map((q,i)=>(<li key={q.id} className="small">{q.text}</li>))}
+              </ol>
+            </div>
+          </div>
+        )}
+
+        {mode === 'admin' && (
+          <AdminView school={school} setSchool={setSchool} logo={logo} setLogo={setLogo}
+            admin={admin} setAdmin={setAdmin} mcq={mcq} setMcq={setMcq} essay={essay} setEssay={setEssay}
+            results={results} setResults={setResults} setMode={setMode} />
+        )}
+
+        {mode === 'siswa' && (
+          <StudentView school={school} logo={logo} mcq={mcq} essay={essay} admin={admin} onSubmit={submitStudent} setMode={setMode} />
+        )}
+
+      </div>
+    );
+  }
+
+  function AdminView({school,setSchool,logo,setLogo,admin,setAdmin,mcq,setMcq,essay,setEssay,results,setResults,setMode}){
+    const [tab, setTab] = useState('profil');
+
+    const importJSON = async (ev) => {
+      const f = ev.target.files?.[0]; if(!f) return;
+      const txt = await f.text();
+      try{
+        const d = JSON.parse(txt);
+        if(d.mcq) setMcq(d.mcq);
+        if(d.essay) setEssay(d.essay);
+        alert('Impor bank soal berhasil');
+      }catch(e){ alert('File tidak valid'); }
+    }
+
+    const exportJSON = () => {
+      const blob = new Blob([JSON.stringify({mcq,essay},null,2)],{type:'application/json'});
+      const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='bank_soal_sd_angkasa12.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    const exportExcel = () =>{
+      // sheet1: rekap
+      const header = ['Waktu','Nama','Kelas','NIS','Skor PG','Skor Uraian','Total'];
+      const rows = results.map(r=> [r.time, r.nama, r.kelas, r.nis, r.scorePG, r.scoreEssay, r.total]);
+      const aoa = [header, ...rows];
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      XLSX.utils.book_append_sheet(wb, ws, 'Rekap');
+      // jawaban PG
+      const header2 = ['Nama', ...mcq.map((_,i)=>`PG${i+1}`)];
+      const rows2 = results.map(r=> [r.nama, ...mcq.map((_,i)=> r.answersMCQ?.[i] ?? '')]);
+      const ws2 = XLSX.utils.aoa_to_sheet([header2,...rows2]);
+      XLSX.utils.book_append_sheet(wb, ws2, 'Jawaban PG');
+      // jawaban uraian
+      const header3 = ['Nama', ...essay.map((_,i)=>`ES${i+1}`)];
+      const rows3 = results.map(r=> [r.nama, ...essay.map((_,i)=> r.answersEssay?.[i]?.answer ?? '')]);
+      const ws3 = XLSX.utils.aoa_to_sheet([header3,...rows3]);
+      XLSX.utils.book_append_sheet(wb, ws3, 'Jawaban Uraian');
+
+      XLSX.writeFile(wb, 'Rekap_Nilai_SD_Angkasa12.xlsx');
+    }
+
+    const resetAll = () => {
+      if(!confirm('Hapus semua data (termasuk logo, soal, nilai)?')) return;
+      localStorage.clear();
+      location.reload();
+    }
+
+    return (
+      <div>
+        <div className="card row" style={{justifyContent:'space-between'}}>
+          <div style={{fontWeight:700}}>Panel Admin</div>
+          <div className="flex">
+            <button className="ghost" onClick={()=>setTab('profil')}>Profil</button>
+            <button className="ghost" onClick={()=>setTab('pg')}>Soal PG</button>
+            <button className="ghost" onClick={()=>setTab('essay')}>Soal Uraian</button>
+            <button className="ghost" onClick={()=>setTab('rekap')}>Rekap Nilai</button>
+            <button onClick={()=>{setMode('home');}}>Keluar</button>
+          </div>
+        </div>
+
+        {tab==='profil' && (
+          <div className="card grid">
+            <div style={{fontWeight:700}}>Profil Sekolah & Pengaturan</div>
+            <div className="grid" style={{gridTemplateColumns:'1fr 1fr'}}>
+              <div>
+                <label className="kv">Nama Sekolah</label>
+                <input value={school.name} onChange={e=>setSchool({...school,name:e.target.value})} />
+              </div>
+              <div>
+                <label className="kv">Tagline</label>
+                <input value={school.tagline} onChange={e=>setSchool({...school,tagline:e.target.value})} />
+              </div>
+              <div>
+                <label className="kv">Tahun</label>
+                <input type="number" value={school.year} onChange={e=>setSchool({...school,year:Number(e.target.value)})} />
+              </div>
+              <div>
+                <label className="kv">Password Admin</label>
+                <input value={admin.password} onChange={e=>setAdmin({...admin,password:e.target.value})} />
+              </div>
+              <div>
+                <label className="kv">Nilai uraian otomatis (keyword)</label>
+                <select value={admin.autoScoreEssay ? '1' : '0'} onChange={e=>setAdmin({...admin,autoScoreEssay: e.target.value==='1'})}>
+                  <option value="1">Aktif</option><option value="0">Nonaktif</option>
+                </select>
+              </div>
+              <div>
+                <label className="kv">Logo Sekolah</label>
+                <div className="row">
+                  {logo ? <img src={logo} style={{height:56,width:56,borderRadius:8}}/> : <div style={{height:56,width:56,background:'#eef2ff',borderRadius:8,display:'grid',placeItems:'center'}}>Logo</div>}
+                  <label style={{cursor:'pointer'}}>
+                    <input type="file" accept="image/*" style={{display:'none'}} onChange={async (e)=>{ const f = e.target.files?.[0]; if(!f) return; const d = await dataURLFromFile(f); setLogo(d); save(LS.LOGO,d); }} />
+                    <button className="ghost">Unggah Logo</button>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div style={{marginTop:8,display:'flex',justifyContent:'flex-end',gap:8}}>
+              <button className="ghost" onClick={()=>{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({mcq,essay},null,2)],{type:'application/json'})); a.download='bank_soal.json'; a.click(); }}>Ekspor Bank Soal</button>
+              <button onClick={resetAll} style={{background:'#ef4444'}}>Reset Semua</button>
+            </div>
+          </div>
+        )}
+
+        {tab==='pg' && (
+          <ManageMCQ mcq={mcq} setMcq={setMcq} />
+        )}
+
+        {tab==='essay' && (
+          <ManageEssay essay={essay} setEssay={setEssay} />
+        )}
+
+        {tab==='rekap' && (
+          <div className="card">
+            <div style={{fontWeight:700}}>Rekap Nilai</div>
+            <div style={{marginTop:8,display:'flex',gap:8}}>
+              <button onClick={exportExcel}>Unduh Rekap Excel</button>
+              <label style={{cursor:'pointer'}} className="ghost"><input type="file" accept="application/json" style={{display:'none'}} onChange={importJSON} />Impor Bank Soal</label>
+            </div>
+            <div style={{marginTop:12,overflow:'auto'}}>
+              <table>
+                <thead><tr><th>No</th><th>Waktu</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>PG</th><th>Uraian</th><th>Total</th></tr></thead>
+                <tbody>
+                  {results.map((r,i)=>(
+                    <tr key={i}><td>{i+1}</td><td>{r.time}</td><td>{r.nama}</td><td>{r.kelas}</td><td>{r.nis}</td><td>{r.scorePG}</td><td>{r.scoreEssay}</td><td>{r.total}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function ManageMCQ({mcq,setMcq}){
+    const add = ()=> setMcq([...mcq,{id:'pg'+Date.now(),text:'Pertanyaan baru',options:['A','B','C','D'],answerIndex:0,points:5}]);
+    const update = (i,patch)=> setMcq(mcq.map((q,idx)=> idx===i ? {...q,...patch} : q));
+    const remove = (i)=> { if(!confirm('Hapus soal ini?')) return; setMcq(mcq.filter((_,idx)=>idx!==i)); }
+
+    return (
+      <div className="card">
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><div style={{fontWeight:700}}>Kelola Soal Pilihan Ganda</div><button onClick={add}>Tambah Soal</button></div>
+        <div style={{marginTop:10}}>
+          {mcq.map((q,i)=>(
+            <div key={q.id} style={{border:'1px solid #f1f5f9',padding:8,borderRadius:8,marginBottom:8}}>
+              <div style={{fontWeight:700}}>PG {i+1}</div>
+              <div style={{marginTop:6}}>
+                <label className="kv">Pertanyaan</label>
+                <textarea value={q.text} onChange={e=>update(i,{text:e.target.value})}></textarea>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginTop:6}}>
+                {q.options.map((opt,oi)=>(
+                  <div key={oi}>
+                    <label className="kv">Opsi {String.fromCharCode(65+oi)}</label>
+                    <input value={opt} onChange={e=>{ const ops=[...q.options]; ops[oi]=e.target.value; update(i,{options:ops}); }} />
+                  </div>
+                ))}
+              </div>
+              <div style={{display:'flex',gap:8,alignItems:'center',marginTop:8}}>
+                <label className="kv">Kunci</label>
+                <select value={q.answerIndex} onChange={e=>update(i,{answerIndex: Number(e.target.value)})}>
+                  {q.options.map((_,oi)=>(<option key={oi} value={oi}>{String.fromCharCode(65+oi)}</option>))}
+                </select>
+                <label className="kv">Bobot</label>
+                <input type="number" value={q.points} onChange={e=>update(i,{points: Number(e.target.value)})} style={{width:80}} />
+                <div style={{marginLeft:'auto'}}><button className="ghost" onClick={()=>remove(i)} style={{background:'#ef4444',color:'#fff'}}>Hapus</button></div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  function ManageEssay({essay,setEssay}){
+    const add = ()=> setEssay([...essay,{id:'es'+Date.now(),prompt:'Pertanyaan uraian baru',keywords:[],points:5}]);
+    const update = (i,patch)=> setEssay(essay.map((q,idx)=> idx===i ? {...q,...patch} : q));
+    const remove = (i)=> { if(!confirm('Hapus soal ini?')) return; setEssay(essay.filter((_,idx)=>idx!==i)); }
+
+    return (
+      <div className="card">
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><div style={{fontWeight:700}}>Kelola Soal Uraian</div><button onClick={add}>Tambah Soal</button></div>
+        <div style={{marginTop:10}}>
+          {essay.map((q,i)=>(
+            <div key={q.id} style={{border:'1px solid #f1f5f9',padding:8,borderRadius:8,marginBottom:8}}>
+              <div style={{fontWeight:700}}>ES {i+1}</div>
+              <div style={{marginTop:6}}>
+                <label className="kv">Pertanyaan</label>
+                <textarea value={q.prompt} onChange={e=>update(i,{prompt:e.target.value})}></textarea>
+              </div>
+              <div style={{marginTop:6}}>
+                <label className="kv">Keywords (pisahkan koma)</label>
+                <input value={(q.keywords||[]).join(', ')} onChange={e=>update(i,{keywords: e.target.value.split(',').map(s=>s.trim()).filter(Boolean)})} />
+              </div>
+              <div style={{display:'flex',gap:8,alignItems:'center',marginTop:8}}>
+                <label className="kv">Bobot</label>
+                <input type="number" value={q.points} onChange={e=>update(i,{points: Number(e.target.value)})} style={{width:80}} />
+                <div style={{marginLeft:'auto'}}><button className="ghost" onClick={()=>remove(i)} style={{background:'#ef4444',color:'#fff'}}>Hapus</button></div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  function StudentView({school,logo,mcq,essay,admin,onSubmit,setMode}){
+    const [step,setStep] = useState(0);
+    const [ident,setIdent] = useState({nama:'',kelas:'',nis:''});
+    const [answersMCQ,setAnswersMCQ] = useState(Array(mcq.length).fill(null));
+    const [answersEssay,setAnswersEssay] = useState(essay.map(()=>({answer:'',score:0})));
+    const scoreMCQ = useMemo(()=> answersMCQ.reduce((acc,ans,idx)=>(ans===mcq[idx].answerIndex?acc+(mcq[idx].points||0):acc),0), [answersMCQ,mcq]);
+
+    const scoreEssayAuto = useMemo(()=>{
+      if(!admin.autoScoreEssay) return 0;
+      let total=0;
+      answersEssay.forEach((ae,idx)=>{
+        const q = essay[idx];
+        const ansLower = (ae.answer||'').toLowerCase();
+        const matched = (q.keywords||[]).filter(k=> ansLower.includes(k.toLowerCase())).length;
+        const ratio = q.keywords && q.keywords.length ? Math.min(1, matched / q.keywords.length) : 0;
+        const pts = Math.round((q.points||0) * ratio);
+        ae.score = pts;
+        total += pts;
+      });
+      return total;
+    },[answersEssay,essay,admin.autoScoreEssay]);
+
+    const total = scoreMCQ + scoreEssayAuto;
+
+    const handleSubmit = ()=>{
+      const payload = { time: new Date().toLocaleString(), ...ident, answersMCQ, answersEssay, scorePG: scoreMCQ, scoreEssay: scoreEssayAuto, total };
+      onSubmit(payload);
+      setStep(3);
+    }
+
+    return (
+      <div>
+        {step===0 && (<div className="card">
+          <div style={{fontWeight:700}}>Form Identitas Siswa</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginTop:8}}>
+            <div><label className="kv">Nama</label><input value={ident.nama} onChange={e=>setIdent({...ident,nama:e.target.value})} /></div>
+            <div><label className="kv">Kelas</label><input value={ident.kelas} onChange={e=>setIdent({...ident,kelas:e.target.value})} /></div>
+            <div><label className="kv">NIS</label><input value={ident.nis} onChange={e=>setIdent({...ident,nis:e.target.value})} /></div>
+          </div>
+          <div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button disabled={!ident.nama||!ident.kelas||!ident.nis} onClick={()=>setStep(1)}>Mulai Ujian</button></div>
+        </div>)}
+
+        {step===1 && (<div className="card">
+          <div style={{fontWeight:700}}>Bagian A – Pilihan Ganda</div>
+          <div style={{marginTop:8}}>
+            {mcq.map((q,idx)=>(
+              <div key={q.id} style={{border:'1px solid #f1f5f9',padding:8,borderRadius:8,marginBottom:8}}>
+                <div style={{fontWeight:700}}>{idx+1}. {q.text}</div>
+                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginTop:6}}>
+                  {q.options.map((opt,oi)=>(
+                    <label key={oi} style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',padding:6,borderRadius:8,border: answersMCQ[idx]===oi ? '1px solid #2563eb' : '1px solid #f1f5f9'}}>
+                      <input type="radio" name={'pg_'+idx} checked={answersMCQ[idx]===oi} onChange={()=>{ const a=[...answersMCQ]; a[idx]=oi; setAnswersMCQ(a); }} />
+                      <div>{String.fromCharCode(65+oi)}. {opt}</div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:8}}>
+            <div className="muted">Skor sementara PG: <strong>{scoreMCQ}</strong></div>
+            <div><button onClick={()=>setStep(2)}>Lanjut ke Uraian</button></div>
+          </div>
+        </div>)}
+
+        {step===2 && (<div className="card">
+          <div style={{fontWeight:700}}>Bagian B – Uraian</div>
+          <div style={{marginTop:8}}>
+            {essay.map((q,idx)=>(
+              <div key={q.id} style={{border:'1px solid #f1f5f9',padding:8,borderRadius:8,marginBottom:8}}>
+                <div style={{fontWeight:700}}>{idx+1}. {q.prompt}</div>
+                <div style={{marginTop:6}}><textarea value={answersEssay[idx].answer} onChange={e=>{ const a=[...answersEssay]; a[idx]={...a[idx],answer:e.target.value}; setAnswersEssay(a); }}></textarea></div>
+                <div className="muted small" style={{marginTop:6}}>Bobot: {q.points} • Keyword: {(q.keywords||[]).join(', ') || '(diatur admin)'}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+            <div className="muted">Perkiraan skor uraian: <strong>{scoreEssayAuto}</strong></div>
+            <div><button onClick={handleSubmit}>Kumpulkan</button></div>
+          </div>
+        </div>)}
+
+        {step===3 && (<div className="card" style={{textAlign:'center'}}>
+          <div style={{fontWeight:700}}>Terima kasih, {ident.nama}!</div>
+          <div className="muted" style={{marginTop:6}}>Jawaban tersimpan. Skor PG: <strong>{scoreMCQ}</strong> • Skor Uraian: <strong>{scoreEssayAuto}</strong> • Total: <strong>{total}</strong></div>
+          <div style={{marginTop:8}}><button onClick={()=>setMode('home')}>Selesai</button></div>
+        </div>)}
+      </div>
+    );
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+
+  </script>
+</body>
+</html>
